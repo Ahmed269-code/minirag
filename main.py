@@ -1,13 +1,9 @@
 from fastapi import FastAPI
+from dotenv import load_dotenv
 
-print("MAIN FILE LOADED ✅")
+load_dotenv()# Load environment variables from a .env file
+
+from routes.base import router
 
 app = FastAPI()
-
-@app.get("/")
-def root():
-    return {"msg": "root"}
-
-@app.get("/welcome")
-def welcome():
-    return {"message": "Welcome to the FastAPI application!"}
+app.include_router(router)
