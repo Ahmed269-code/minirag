@@ -1,9 +1,7 @@
 from fastapi import FastAPI
-from dotenv import load_dotenv
-
-load_dotenv()# Load environment variables from a .env file
-
-from routes.base import router
+from src.routes.base import base_router
+from src.routes.data import data_router
 
 app = FastAPI()
-app.include_router(router)
+app.include_router(base_router)
+app.include_router(data_router)
