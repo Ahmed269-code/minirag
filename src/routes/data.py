@@ -1,12 +1,20 @@
-from fastapi import APIRouter, Depends, UploadFile, status
+from bson import ObjectId 
+from fastapi import APIRouter, Depends, Request, UploadFile, status
 from fastapi.responses import JSONResponse
 import os
+
+from httpcore import request
+from src.models.db_schemes.data_chunks import DataChunk
+from src.models.ChunkModel import ChunkModel # pyright: ignore[reportMissingImports]
+from src.models.ProjectModel import ProjectModel
+
 from src.helpers.config import get_settings,Settings
 from src.controllers import DataController, ProjectController, ProcessController
 import aiofiles
 from src.models import ResponseSignal
 import logging
 from src.routes.schemes.data import ProcessRequest
+from src.models.ProjectModel import ProjectModel
 
 logger = logging.getLogger('uvicorn.error')
 
@@ -17,10 +25,14 @@ data_router = APIRouter(
 
 @data_router.post("/upload/{project_id}")
 
-async def upload_data(project_id: str, file: UploadFile, app_settings = Depends(get_settings)):
-# file : UploadFile for file upload
+async def upload_data(request: Request, project_id: str, file: UploadFile, app_settings = Depends(get_settings)):
 
     #Validate file type and size
+    project_model = await ProjectModel.create_instance(db_client=request.app.state.db_client)
+
+    project = await project_model.get_project_or_create_one(project_id=project_id)
+
+
     data_controller = DataController()
     is_valid,result_signal = data_controller.validate_uploaded_file(file=file)
     if not is_valid:
@@ -55,12 +67,13 @@ async def upload_data(project_id: str, file: UploadFile, app_settings = Depends(
     return JSONResponse(
         content={
             "signal": ResponseSignal.FILE_UPLOADED_SUCCESSFULLY.value
-            ,"file_id": file_id
+            ,"file_id": file_id,
         }
     )
 
 @data_router.post("/process/{project_id}")
 async def process_endpoint(
+    request: Request,
     project_id: str,
     process_request: ProcessRequest,
     app_settings = Depends(get_settings)
@@ -70,6 +83,15 @@ async def process_endpoint(
     chunk_size = process_request.chunk_size
     overlap_size = process_request.overlap_size
     do_reset = process_request.do_reset
+
+    project_model = await ProjectModel.create_instance(db_client=request.app.state.db_client)
+    project = await project_model.get_project_or_create_one(project_id=project_id)
+
+    chunk_model = ChunkModel(db_client=request.app.state.db_client)
+
+    if do_reset == 1:
+        deleted_count = await chunk_model.delete_chunks_by_project_id(project_id=ObjectId(project.id))
+        logger.info(f"Deleted {deleted_count} chunks for project_id: {project_id}")
 
     process_controller = ProcessController(project_id=project_id)
 
@@ -90,4 +112,23 @@ async def process_endpoint(
             }
         )
 
-    return file_chunks
+    file_chunks_records = [
+        DataChunk(
+            chunk_text=chunk.page_content,
+            chunk_metadata=chunk.metadata,
+            chunk_order=i+1,
+            chunk_project_id=ObjectId(project.id)
+        )
+          for i, chunk in enumerate(file_chunks)
+    ]
+
+    chunk_model = await ChunkModel.create_instance(db_client=request.app.state.db_client)
+
+    no_records = await chunk_model.insert_many_chunks(chunks=file_chunks_records)
+
+    return JSONResponse(
+        content={
+            "signal": ResponseSignal.PROCESSING_SUCCESS.value,
+            "inserted_chunks": no_records    
+        }
+    ) 
