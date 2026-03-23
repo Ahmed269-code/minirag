@@ -42,4 +42,16 @@ $ uvicorn src.main:app --reload --host 0.0.0.0 --port 5000
  download it here
 
 
+### Run Server
+```bash
+cd docker
+docker compose up -d
+```
+
+### Run Docker Compose Services
+```bash
+$ cd docker
+$ cp .env.example .env
+```
+- update .env with your credentials
 
