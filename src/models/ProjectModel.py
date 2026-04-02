@@ -34,11 +34,19 @@ class ProjectModel(BaseDataModel):
         return project
 
     async def get_project_or_create_one(self, project_id: str):
-        record = await self.collection.find_one({"project_id": project_id})
-        if record is None:
-            project = await self.create_project(project_name=project_id)
-            return project
-        record["id"] = record.pop("_id")
+        p_id = str(project_id)
+        
+        # خطوة واحدة سحرية: "لو لقيت الـ project_id ده حدثه، ولو ملقيتوش انشئه"
+        # ده بيقفل الباب تماماً قدام الـ DuplicateKeyError
+        await self.collection.update_one(
+            {"project_id": p_id}, 
+            {"$set": {"project_id": p_id, "project_name": p_id}}, 
+            upsert=True
+        )
+
+        # هات الداتا اللي أكيد بقت موجودة دلوقتي
+        record = await self.collection.find_one({"project_id": p_id})
+        record["_id"] = str(record["_id"])
         return Project(**record)
     
     async def get_all_projects(self,page: int = 1, page_size: int = 10):
