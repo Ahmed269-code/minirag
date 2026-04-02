@@ -1,9 +1,9 @@
 from pydantic import BaseModel, Field, validator
 from typing import Optional
-from bson.objectid import ObjectId 
+from bson import ObjectId 
 
 class Project(BaseModel):
-    id: Optional[ObjectId] = Field(None, alias="_id")
+    id: Optional[str] = Field(default=None, alias="_id")
     project_id: str = Field(..., min_length=1, max_length=100)
 
     @validator('project_id')
