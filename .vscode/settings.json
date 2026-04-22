@@ -9,5 +9,6 @@
   "python.terminal.executeInFileDir": false,
   "terminal.integrated.env.linux": {
     "PYTHONPATH": "${workspaceFolder}/src"
-  }
+  },
+  "python.languageServer": "Pylance"
 }
