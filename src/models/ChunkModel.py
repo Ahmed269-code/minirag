@@ -58,8 +58,16 @@ class ChunkModel(BaseDataModel):
         result = await self.collection.delete_many({"chunk_project_id": project_id})
 
         return result.deleted_count
+    
+    async def get_project_chunks(self, project_id: str, page_no: int = 1, page_size: int = 50) -> List[DataChunk]:
+        Rrecords = await self.collection.find({
+            "chunk_project_id": project_id
+            }).skip((page_no - 1) * page_size).limit(page_size).to_list(length=None)
+        
+        chunks_list = []
+        for record in Rrecords:
+            record["id"] = record.pop("_id")
+            chunks_list.append(DataChunk(**record))
 
-
-
-
-
+        return chunks_list    
+        
