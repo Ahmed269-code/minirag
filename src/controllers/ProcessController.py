@@ -1,10 +1,15 @@
 from .BaseController import BaseController
 from src.controllers.ProjectController import ProjectController
-from langchain_community.document_loaders import PyMuPDFLoader
-from langchain_community.document_loaders import TextLoader
-from langchain_text_splitters import RecursiveCharacterTextSplitter
 from src.models import ProcessingEnum
+from dataclasses import dataclass
 import os
+
+
+@dataclass
+class DocumentChunk:
+    page_content: str
+    metadata: dict
+
 
 class ProcessController(BaseController):
     def __init__(self, project_id: str):
@@ -28,9 +33,9 @@ class ProcessController(BaseController):
             return None
 
         if file_ext == ProcessingEnum.pdf.value:
-            return PyMuPDFLoader(file_path)
+            return ("pdf", file_path)
         elif file_ext == ProcessingEnum.txt.value:
-            return TextLoader(file_path, encoding='utf8') 
+            return ("txt", file_path)
         else:
             raise ValueError(f"Unsupported file type: {file_ext}")    
 
@@ -38,26 +43,72 @@ class ProcessController(BaseController):
 
         loader = self.get_file_loader(file_id=file_id)
         if loader:
-            documents = loader.load()
-            return documents    
+            loader_type, file_path = loader
+
+            if loader_type == "txt":
+                return self._load_text_file(file_path=file_path)
+
+            if loader_type == "pdf":
+                return self._load_pdf_file(file_path=file_path)
         
         return None
 
+    def _load_text_file(self, file_path: str):
+        with open(file_path, "r", encoding="utf8") as file:
+            content = file.read()
+
+        return [
+            DocumentChunk(
+                page_content=content,
+                metadata={"source": file_path, "page": 1}
+            )
+        ]
+
+    def _load_pdf_file(self, file_path: str):
+        try:
+            import fitz
+        except ModuleNotFoundError:
+            raise RuntimeError(
+                "PDF processing requires PyMuPDF. Install `PyMuPDF` to enable PDF ingestion."
+            )
+
+        documents = []
+        with fitz.open(file_path) as pdf_file:
+            for page_index, page in enumerate(pdf_file, start=1):
+                documents.append(
+                    DocumentChunk(
+                        page_content=page.get_text(),
+                        metadata={"source": file_path, "page": page_index}
+                    )
+                )
+
+        return documents
 
     def process_file_content(self, file_content: list, file_id: str, chunk_size: int = 100, 
                         overlap_size: int = 20):
-        text_spiltter = RecursiveCharacterTextSplitter(
-            chunk_size=chunk_size,
-            chunk_overlap=overlap_size,
-            separators=["\n\n", "\n", " ", ""]
-        )
-        # extract texts and metadatas to create chunks and preserve metadata for each chunk
-        file_content_texts = [rec.page_content for rec in file_content] 
-        file_content_metadata = [rec.metadata for rec in file_content]
-        
-        chunks = text_spiltter.create_documents(
-            texts=file_content_texts,
-            metadatas=file_content_metadata
-        )
-        return chunks
+        chunks = []
+        step = max(chunk_size - overlap_size, 1)
 
+        for record in file_content:
+            text = record.page_content or ""
+            metadata = record.metadata or {}
+
+            if not text.strip():
+                continue
+
+            for start in range(0, len(text), step):
+                chunk_text = text[start:start + chunk_size]
+                if not chunk_text:
+                    continue
+
+                chunks.append(
+                    DocumentChunk(
+                        page_content=chunk_text,
+                        metadata=metadata
+                    )
+                )
+
+                if start + chunk_size >= len(text):
+                    break
+
+        return chunks
