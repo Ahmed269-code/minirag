@@ -34,6 +34,8 @@ class NLPController(BaseController):
         collection_info = self.vectordb_client.get_collection_info(
             collection_name=collection_name
         )
+        if not collection_info:
+            return None
         return json.loads(
             json.dumps(collection_info, default=lambda x: x.__dict__)
         )

@@ -22,7 +22,7 @@ class VectorDBInterface(ABC):
         pass
 
     @abstractmethod
-    def get_collection_info(self, collection_name: str) -> Dict:
+    def get_collection_info(self, collection_name: str) -> Optional[Dict]:
         pass
 
     @abstractmethod

@@ -35,7 +35,9 @@ class QdrantDB(VectorDBInterface):
     def list_all_collections(self) -> List:    
         return self.client.get_collection()
 
-    def get_collection_info(self, collection_name: str) -> Dict:
+    def get_collection_info(self, collection_name: str) -> Optional[Any]:
+        if not self.is_collection_existed(collection_name=collection_name):
+            return None
         return self.client.get_collection(collection_name=collection_name)
 
     def get_collection_vector_size(self, collection_name: str) -> Optional[int]:
