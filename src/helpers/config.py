@@ -17,8 +17,11 @@ class Settings(BaseSettings):
     FILE_STORAGE_CHUNK_SIZE: int  # 512 KB
 
     # --- Database Settings ---
-    MONGO_URI: str
-    MONGO_DATABASE: str
+    POSTGRES_USERNAME: str
+    POSTGRES_PASSWORD: str
+    POSTGRES_HOST: str
+    POSTGRES_PORT: int
+    POSTGRES_MAIN_DATABASE: str
 
     # --- Global LLM Routing ---
     GENERATION_BACKEND: str  

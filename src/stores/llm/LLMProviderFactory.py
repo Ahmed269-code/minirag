@@ -1,4 +1,4 @@
-from src.stores.llm.LLMEnums import LLMEnums
+from stores.llm.LLMEnums import LLMEnums
 
 class LLMProviderFactory:
     def __init__(self, config: dict):

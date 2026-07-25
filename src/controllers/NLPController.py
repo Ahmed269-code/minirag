@@ -1,7 +1,7 @@
 from .BaseController import BaseController
-from src.models.db_schemes import Project, DataChunk
-from src.stores.llm.LLMEnums import DocumentTypeEnum
-from typing import List, Dict, Optional
+from models.db_schemes import Project, DataChunk
+from stores.llm.LLMEnums import DocumentTypeEnum
+from typing import List, Dict, Optional, Union
 from google.genai.errors import ClientError
 import json
 import logging
@@ -20,7 +20,7 @@ class NLPController(BaseController):
     def _provider_name(self, client) -> str:
         return client.__class__.__name__.replace("Provider", "").upper()
 
-    def create_collection_name(self, project_id: str) -> str:
+    def create_collection_name(self, project_id: Union[str, int]) -> str:
         return f"collection_{project_id}".strip()
 
     def reset_vector_db_collection(self, project: Project):
@@ -248,7 +248,7 @@ class NLPController(BaseController):
                     key="document_prompt",
                     vars={
                         "doc_num": idx + 1  ,
-                        "chunk_text": doc.get("text", "")
+                        "chunk_text": self.generation_client.process_text(doc.get("text", "")) # splited chunks not the full text of document (chunk level not document level)
                     }
                 )
 

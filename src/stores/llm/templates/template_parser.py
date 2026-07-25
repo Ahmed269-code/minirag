@@ -42,7 +42,7 @@ class TemplateParser:
         # import the group as a module
         #في العادي إحنا بنكتب import x في أول الملف. لكن لأننا مش عارفين اليوزر هيطلب إيه (عربي ولا انجليزي ولا ملف اسمه إيه)، بنستخدم دالة __import__ عشان نخلي بايثون يعمل استيراد للملف في لحظة التشغيل (Runtime) بناءً على النص اللي كاتبينه.
 
-        module = __import__(f"src.stores.llm.templates.locales.{target_lang}.{group}", fromlist=[key])
+        module = __import__(f"stores.llm.templates.locales.{target_lang}.{group}", fromlist=[key])
 
         if not module or not hasattr(module, key):
             raise AttributeError(f"Key '{key}' not found in group '{group}' for language '{self.language}' or default language '{self.default_language}'")

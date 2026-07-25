@@ -1,73 +1,73 @@
-from src.models.BaseDataModel import BaseDataModel
-from src.models.db_schemes.Project import Project
-from src.models.db_schemes.data_chunks import DataChunk
-from src.models.enums.DataBaseEnum import DataBaseEnum
-from bson.objectid import ObjectId 
-from pymongo import InsertOne
-from typing import List
+from models.BaseDataModel import BaseDataModel
+from models.db_schemes import DataChunk
+from sqlalchemy import select, delete
+from typing import List, Union
+import uuid
 
 class ChunkModel(BaseDataModel):
     def __init__(self, db_client):
-        super().__init__(db_client=db_client)
-        self.collection = self.db_client[DataBaseEnum.COLLECTION_CHUNK_NAME.value]
+        super().__init__(db_client=db_client) # db_client is AsyncSession
+        self.db_client = db_client
 
     @classmethod
     async def create_instance(cls, db_client):
         instance = cls(db_client=db_client)
-        await instance.init_collection()
-        return instance    
-
-    async def init_collection(self):
-        all_collections = await self.db_client.list_collection_names()
-        if DataBaseEnum.COLLECTION_CHUNK_NAME.value not in all_collections: 
-            self.collection = self.db_client[DataBaseEnum.COLLECTION_CHUNK_NAME.value]
-            indexes = DataChunk.get_indexes()
-            for index in indexes:
-                await self.collection.create_index( # create index for chunk_project_id to improve query performance when retrieving chunks by project_id
-                    index["key"],
-                    name=index["name"],
-                    unique=index["unique"]
-                )    
+        return instance
 
     async def create_chunk(self, chunk: DataChunk):
+        try:
+            self.db_client.add(chunk)
+            await self.db_client.commit()
+            await self.db_client.refresh(chunk)
+            return chunk
+        except Exception:
+            await self.db_client.rollback()
+            raise
 
-        result = await self.collection.insert_one(chunk.model_dump(exclude={"id"}))
-        chunk.id = result.inserted_id
-        return chunk
-    
-    async def get_chunk(self, chunk_id: str):
+    async def get_chunk(self, chunk_id: Union[str, uuid.UUID]):
+        chunk_uuid = uuid.UUID(chunk_id) if isinstance(chunk_id, str) else chunk_id
+        stmt = select(DataChunk).where(DataChunk.chunk_uuid == chunk_uuid)
+        result = await self.db_client.execute(stmt)
+        return result.scalar_one_or_none()
 
-        record = await self.collection.find_one({"id": ObjectId(chunk_id)})
-        if record is None:
-            return None
-        record["id"] = record.pop("_id")
-        return DataChunk(**record)
-    
     async def insert_many_chunks(self, chunks: List[DataChunk], batch_size: int = 100):
+        """
+        Inserts chunks in batches using add_all() and a single atomic commit at the end.
+        """
+        if not chunks:
+            return 0
 
-        for i in range(0, len(chunks), batch_size):
-            batch = chunks[i:i + batch_size]
-            operations = [
-                InsertOne(chunk.model_dump(exclude={"id"})) for chunk in batch
-                ]
-            await self.collection.bulk_write(operations)
+        try:
+            for i in range(0, len(chunks), batch_size):
+                batch = chunks[i:i + batch_size]
+                self.db_client.add_all(batch)
+                await self.db_client.flush()  # Flushes SQL batch to DB without closing atomic transaction
 
-        return len(chunks)    
-    
-    async def delete_chunks_by_project_id(self, project_id: ObjectId):
-        result = await self.collection.delete_many({"chunk_project_id": project_id})
+            await self.db_client.commit()
+            return len(chunks)
+        except Exception:
+            await self.db_client.rollback()
+            raise
 
-        return result.deleted_count
-    
-    async def get_project_chunks(self, project_id: str, page_no: int = 1, page_size: int = 50) -> List[DataChunk]:
-        Rrecords = await self.collection.find({
-            "chunk_project_id": project_id
-            }).skip((page_no - 1) * page_size).limit(page_size).to_list(length=None)
-        
-        chunks_list = []
-        for record in Rrecords:
-            record["id"] = record.pop("_id")
-            chunks_list.append(DataChunk(**record))
+    async def delete_chunks_by_project_id(self, project_id: Union[str, uuid.UUID]):
+        try:
+            project_uuid = uuid.UUID(project_id) if isinstance(project_id, str) else project_id
+            stmt = delete(DataChunk).where(DataChunk.chunk_project_id == project_uuid)
+            result = await self.db_client.execute(stmt)
+            await self.db_client.commit()
+            return result.rowcount
+        except Exception:
+            await self.db_client.rollback()
+            raise
 
-        return chunks_list    
-        
+    async def get_project_chunks(self, project_id: Union[str, uuid.UUID], page_no: int = 1, page_size: int = 50) -> List[DataChunk]:
+        project_uuid = uuid.UUID(project_id) if isinstance(project_id, str) else project_id
+        stmt = (
+            select(DataChunk)
+            .where(DataChunk.chunk_project_id == project_uuid)
+            .order_by(DataChunk.chunk_order.asc(), DataChunk.created_at.desc())
+            .offset((page_no - 1) * page_size)
+            .limit(page_size)
+        )
+        result = await self.db_client.execute(stmt)
+        return list(result.scalars().all())
