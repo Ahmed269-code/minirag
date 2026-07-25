@@ -1,5 +1,5 @@
 from .VectorDBEnums import VectorDBEnums, DistanceMethodEnums
-from src.controllers.BaseController import BaseController
+from controllers.BaseController import BaseController
 
 class VectorDBProviderFactory:
 

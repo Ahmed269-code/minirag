@@ -1,6 +1,6 @@
 from .BaseController import BaseController
-from src.controllers.ProjectController import ProjectController
-from src.models import ProcessingEnum
+from controllers.ProjectController import ProjectController
+from models import ProcessingEnum
 from dataclasses import dataclass
 import os
 

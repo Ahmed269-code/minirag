@@ -1,12 +1,13 @@
 from fastapi import FastAPI
-from src.routes.base import base_router
-from src.routes.data import data_router
-from src.routes.nlp import nlp_router
-from motor.motor_asyncio import AsyncIOMotorClient
-from src.helpers.config import get_settings
-from src.stores.llm.LLMProviderFactory import LLMProviderFactory
-from src.stores.vectordb.VectorDBProviderFactory import VectorDBProviderFactory
-from src.stores.llm.templates.template_parser import TemplateParser
+from routes.base import base_router
+from routes.data import data_router
+from routes.nlp import nlp_router
+from helpers.config import get_settings
+from stores.llm.LLMProviderFactory import LLMProviderFactory
+from stores.vectordb.VectorDBProviderFactory import VectorDBProviderFactory
+from stores.llm.templates.template_parser import TemplateParser
+from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
+from sqlalchemy.orm import sessionmaker
 
 app = FastAPI()
 
@@ -14,8 +15,17 @@ async def startup_span():
     settings = get_settings()
 
     # 1. Database Setup
-    app.state.mongo_conn = AsyncIOMotorClient(settings.MONGO_URI)
-    app.state.db_client = app.state.mongo_conn[settings.MONGO_DATABASE]
+    postgres_conn_str = f"postgresql+asyncpg://{settings.POSTGRES_USERNAME}:{settings.POSTGRES_PASSWORD}@{settings.POSTGRES_HOST}:{settings.POSTGRES_PORT}/{settings.POSTGRES_MAIN_DATABASE}"
+
+    app.state.postgres_engine = create_async_engine(
+        postgres_conn_str,
+        echo=True, # for debug
+        future=True # modern SQLAlchemy
+    )
+
+    app.state.async_session = async_sessionmaker(        # to create session and start transaction
+        app.state.postgres_engine, expire_on_commit=False
+    )
 
     # 2. LLM Factory Initialization
     llm_provider_factory = LLMProviderFactory(config = settings)
@@ -49,7 +59,7 @@ async def startup_span():
 
 
 async def shutdown_span():
-    app.state.mongo_conn.close()
+    await app.state.postgres_engine.dispose()
     app.state.vectordb_client.disconnect()
 
 #app.router.lifespan.on_startup.append(startup_span)

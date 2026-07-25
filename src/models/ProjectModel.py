@@ -1,67 +1,83 @@
-from src.models.BaseDataModel import BaseDataModel
-from src.models.db_schemes.Project import Project
-from src.models.enums.DataBaseEnum import DataBaseEnum
+from models.BaseDataModel import BaseDataModel
+from models.db_schemes import Project
+from sqlalchemy import select, func
+from typing import Optional
+from sqlalchemy.future import select
+from sqlalchemy.exc import IntegrityError
+from typing import Union
+from typing import Tuple,List
+from math import ceil
 
 class ProjectModel(BaseDataModel):
     def __init__(self, db_client):
-        super().__init__(db_client=db_client)
-        self.collection = self.db_client[DataBaseEnum.COLLECTION_PROJECT_NAME.value]
+        super().__init__(db_client=db_client) # db_client is AsyncSession
+        self.db_client = db_client
 
     @classmethod
     async def create_instance(cls, db_client):
         instance = cls(db_client=db_client)
-        await instance.init_collection() # to ensure the collection and indexes are created before any operations
-        return instance    
+        return instance
 
+    async def create_project(self, project: Optional[Project] = None):
+        """
+        Creates a new Project instance.
+        PostgreSQL autoincrements project_id and automatically generates project_uuid.
+        """
+        if project is None:
+            project = Project()
+        try:
+            self.db_client.add(project)
+            await self.db_client.commit()
+            await self.db_client.refresh(project)
+            return project
+        except Exception:
+            await self.db_client.rollback()
+            raise
 
-    async def init_collection(self):
-        all_collections = await self.db_client.list_collection_names()
-        if DataBaseEnum.COLLECTION_PROJECT_NAME.value not in all_collections: 
-            self.collection = self.db_client[DataBaseEnum.COLLECTION_PROJECT_NAME.value]
-            indexes = Project.get_indexes() # to create object from project class directly and call get_indexes method to get the indexes list
-            for index in indexes:
-                await self.collection.create_index( # create index for project_id to ensure uniqueness and improve query performance
-                    index["key"],
-                    name=index["name"],
-                    unique=index["unique"]
-                )
+    async def get_project_or_create_one(self, project_id: Union[int, str]):
+        """
+        Retrieves a project by integer project_id, or creates a new one if not found.
+        """
+        p_id = int(project_id)
+        stmt = select(Project).where(Project.project_id == p_id)
+        result = await self.db_client.execute(stmt)
+        project = result.scalar_one_or_none()
 
+        if project:
+            return project
 
-    async def create_project(self, project_name: str):
-        project = Project(project_id=project_name)  # هنا كل شيء تمام
-        result = await self.collection.insert_one(project.model_dump(exclude={"id"}))  # استثناء الحقل id لأنه سيتم إنشاؤه تلقائيًا بواسطة MongoDB
-        project.id = result.inserted_id
-        return project
+        try:
+            project_rec = Project(project_id=p_id) # Project is whole SQLAlchemy object has many fields - all are auto-generated except project_id (which is passed as argument)
+            project = await self.create_project(project=project_rec)
+            return project
+            
+        except IntegrityError:
 
-    async def get_project_or_create_one(self, project_id: str):
-        p_id = str(project_id)
-        
-        # خطوة واحدة سحرية: "لو لقيت الـ project_id ده حدثه، ولو ملقيتوش انشئه"
-        # ده بيقفل الباب تماماً قدام الـ DuplicateKeyError
-        await self.collection.update_one(
-            {"project_id": p_id}, 
-            {"$set": {"project_id": p_id, "project_name": p_id}}, 
-            upsert=True
-        )
+            await self.db_client.rollback()
+            result = await self.db_client.execute(stmt)
+            project = result.scalar_one_or_none()
 
-        # هات الداتا اللي أكيد بقت موجودة دلوقتي
-        record = await self.collection.find_one({"project_id": p_id})
-        record["_id"] = str(record["_id"])
-        return Project(**record)
     
-    async def get_all_projects(self,page: int = 1, page_size: int = 10):
-        # count total docs
-        total_docs = await self.collection.count_documents({})
+    async def get_all_projects(self, page: int = 1, page_size: int = 10) -> Tuple[List[Project], int]:
 
-        # cal total pages 
-        total_pages = total_docs // page_size
-        if total_docs % page_size > 0:
-            total_pages += 1 # because dividing in python is floor division, so we need to add 1 if there is a remainder
+        page = max(1, page)
+        page_size = max(1, page_size)
+
+        #1. count total_projects
+        count_stmt = select(func.count(Project.project_id))
+        count_result = await self.db_client.execute(count_stmt)
+        total_docs = count_result.scalar() or 0
+
+        # 2. calculate total_pages
+        total_pages = ceil(total_docs / page_size) if total_docs > 0 else 0
+
+        # 3. Query records with ORDER BY for deterministic pagination
+        stmt = (
+            select(Project)
+            .order_by(Project.project_created_at.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size))
+        result = await self.db_client.execute(stmt)
+        projects = list(result.scalars().all())
         
-        # limit and skip
-        cursor = await self.collection.find.skip((page -1) * page_size).limit(page_size)
-        projects = []
-        async for record in cursor:
-            projects.append(Project(**record))
-
         return projects, total_pages

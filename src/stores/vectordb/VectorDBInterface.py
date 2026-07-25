@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from typing import Any, Dict, List, Optional, Tuple, Union
-from src.models.db_schemes.data_chunks import RetrievedDocument
+from models.db_schemes import RetrievedDocument
 
 
 class VectorDBInterface(ABC):

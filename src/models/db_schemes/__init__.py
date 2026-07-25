@@ -1,3 +1,1 @@
-from .Project import Project
-from .data_chunks import DataChunk
-from .asset import Asset
+from models.db_schemes.minirag.schemes import Project, DataChunk, RetrievedDocument, Asset

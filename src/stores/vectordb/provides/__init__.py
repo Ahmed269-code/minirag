@@ -1,1 +1,1 @@
-from src.stores.vectordb.provides.QdrantDBProvider import QdrantDB
+from stores.vectordb.provides.QdrantDBProvider import QdrantDB

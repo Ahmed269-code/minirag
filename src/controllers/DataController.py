@@ -1,7 +1,7 @@
 from .BaseController import BaseController
 from fastapi import UploadFile
-from src.models import ResponseSignal
-from src.controllers.ProjectController import ProjectController # to access project paths
+from models import ResponseSignal
+from controllers.ProjectController import ProjectController # to access project paths
 import re
 import os
 

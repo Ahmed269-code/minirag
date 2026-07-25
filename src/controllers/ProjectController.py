@@ -1,6 +1,6 @@
-from src.controllers.BaseController import BaseController
+from controllers.BaseController import BaseController
 from fastapi import UploadFile
-from src.models import ResponseSignal
+from models import ResponseSignal
 import os
 
 class ProjectController(BaseController):

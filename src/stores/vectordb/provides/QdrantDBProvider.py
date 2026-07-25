@@ -1,7 +1,7 @@
 from qdrant_client import QdrantClient, models
 from ..VectorDBInterface import VectorDBInterface
 from ..VectorDBEnums import VectorDBEnums, DistanceMethodEnums
-from src.models.db_schemes.data_chunks import RetrievedDocument
+from models.db_schemes import RetrievedDocument
 import logging
 from typing import Any, Dict, List, Optional, Tuple, Union
 import uuid
