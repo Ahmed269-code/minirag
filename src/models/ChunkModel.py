@@ -1,6 +1,6 @@
 from models.BaseDataModel import BaseDataModel
 from models.db_schemes import DataChunk
-from sqlalchemy import select, delete
+from sqlalchemy import select, delete, func
 from typing import List, Union
 import uuid
 
@@ -71,3 +71,12 @@ class ChunkModel(BaseDataModel):
         )
         result = await self.db_client.execute(stmt)
         return list(result.scalars().all())
+
+    async def get_total_chunks_count(self, project_id: Union[str, uuid.UUID]) -> int:
+        project_uuid = uuid.UUID(project_id) if isinstance(project_id, str) else project_id
+        stmt = (
+            select(func.count(DataChunk.chunk_id))
+            .where(DataChunk.chunk_project_id == project_uuid)
+        )
+        result = await self.db_client.execute(stmt)
+        return result.scalar() or 0

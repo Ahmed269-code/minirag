@@ -21,17 +21,17 @@ class NLPController(BaseController):
         return client.__class__.__name__.replace("Provider", "").upper()
 
     def create_collection_name(self, project_id: Union[str, int]) -> str:
-        return f"collection_{project_id}".strip()
+        return f"collection_{self.vectordb_client.default_vector_size}_{project_id}".strip()
 
-    def reset_vector_db_collection(self, project: Project):
+    async def reset_vector_db_collection(self, project: Project):
         collection_name = self.create_collection_name(project_id=project.project_id)
-        return self.vectordb_client.delete_collection(
+        return await self.vectordb_client.delete_collection(
             collection_name=collection_name
         )
     
-    def get_vector_db_collection_info(self, project: Project):
+    async def get_vector_db_collection_info(self, project: Project):
         collection_name = self.create_collection_name(project_id=project.project_id)
-        collection_info = self.vectordb_client.get_collection_info(
+        collection_info = await self.vectordb_client.get_collection_info(
             collection_name=collection_name
         )
         if not collection_info:
@@ -40,7 +40,7 @@ class NLPController(BaseController):
             json.dumps(collection_info, default=lambda x: x.__dict__)
         )
     
-    def index_info_vector_db(self, project: Project, chunks: List[DataChunk],
+    async def index_info_vector_db(self, project: Project, chunks: List[DataChunk],
                              chunk_ids: List[int] = None,
                              do_reset: bool = False):
         embedding_backend = self._provider_name(self.embedding_client)
@@ -87,7 +87,7 @@ class NLPController(BaseController):
         actual_embedding_size = len(vectors[0])
         self.embedding_client.embedding_size = actual_embedding_size
 
-        existing_vector_size = self.vectordb_client.get_collection_vector_size(
+        existing_vector_size = await self.vectordb_client.get_collection_vector_size(
             collection_name=collection_name
         )
 
@@ -114,14 +114,14 @@ class NLPController(BaseController):
                 }
 
         #step3: create collection if not exists
-        _ = self.vectordb_client.create_collection(
+        _ = await self.vectordb_client.create_collection(
             collection_name=collection_name,
             embedding_size=actual_embedding_size,
             do_reset=do_reset
         )
 
         #step4: insert items into collection
-        is_inserted = self.vectordb_client.insert_many(
+        is_inserted = await self.vectordb_client.insert_many(
             collection_name=collection_name,
             texts=texts,
             vectors=vectors,
@@ -147,7 +147,7 @@ class NLPController(BaseController):
             "stage": None
         }
     
-    def search_vector_db_collection(self, project: Project, text: str, limit: int = 5):
+    async def search_vector_db_collection(self, project: Project, text: str, limit: int = 5):
         embedding_backend = self._provider_name(self.embedding_client)
 
         # step1: get collection name
@@ -186,7 +186,7 @@ class NLPController(BaseController):
             }
         
         # step3: search by vector
-        search_results = self.vectordb_client.search_by_vector(
+        search_results = await self.vectordb_client.search_by_vector(
             collection_name=collection_name,
             vector=query_vector,
             limit=limit
@@ -221,11 +221,11 @@ class NLPController(BaseController):
             # now return text and score only as dict
         }
     
-    def answer_rag_question(self, project: Project, text: str, limit: int = 5):
+    async def answer_rag_question(self, project: Project, text: str, limit: int = 5):
 
         #step1: search relevant documents in vector database
         # مععملناش try/except هنا عشان search_vector_db_collection method already has error handling and returns error info in dict format,
-        retrieved_documents = self.search_vector_db_collection(
+        retrieved_documents = await self.search_vector_db_collection(
             project=project,
             text=text,
             limit=limit     

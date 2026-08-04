@@ -17,6 +17,8 @@ from models import ResponseSignal
 import logging
 from routes.schemes.data import ProcessRequest
 
+from controllers.NLPController import NLPController
+
 logger = logging.getLogger('uvicorn.error')
 
 data_router = APIRouter(
@@ -92,12 +94,27 @@ async def process_endpoint(
     do_reset = process_request.do_reset
 
     async with request.app.state.async_session() as db_session:
+
+        nlp_controller = NLPController(
+            vectordb_client=request.app.state.vectordb_client,
+            embedding_client=request.app.state.embedding_client,
+            generation_client=request.app.state.generation_client,
+            template_parser=request.app.state.template_parser
+        )
+            
         project_model = await ProjectModel.create_instance(db_client=db_session)
         project = await project_model.get_project_or_create_one(project_id=project_id)
 
         chunk_model = await ChunkModel.create_instance(db_client=db_session)
 
         if do_reset == 1:
+            # delete association vectors collection  
+            collection_name = nlp_controller.create_collection_name(project_id=project_id)
+
+            is_deleted = await request.app.state.vectordb_client.delete_collection(collection_name=collection_name)
+            logger.info(f"Deleted {is_deleted} vector database collection for project_id: {project_id}")
+            
+            # delete chunks data from db
             deleted_count = await chunk_model.delete_chunks_by_project_id(project_id=str(project.project_uuid))
             logger.info(f"Deleted {deleted_count} chunks for project_id: {project_id}")
 

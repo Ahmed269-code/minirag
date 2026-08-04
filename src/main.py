@@ -1,3 +1,9 @@
+import sys
+import os
+
+# Ensure src directory is in sys.path
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
 from fastapi import FastAPI
 from routes.base import base_router
 from routes.data import data_router
@@ -20,7 +26,9 @@ async def startup_span():
     app.state.postgres_engine = create_async_engine(
         postgres_conn_str,
         echo=True, # for debug
-        future=True # modern SQLAlchemy
+        future=True, # modern SQLAlchemy
+        pool_pre_ping=True,
+        pool_recycle=1800
     )
 
     app.state.async_session = async_sessionmaker(        # to create session and start transaction
@@ -53,14 +61,14 @@ async def startup_span():
     )
 
     # 5. VectorDB Provider Setup
-    vectordb_provider_factory = VectorDBProviderFactory(config = settings)
+    vectordb_provider_factory = VectorDBProviderFactory(config = settings, db_client=app.state.async_session)
     app.state.vectordb_client = vectordb_provider_factory.create(provider = settings.VECTOR_DB_BACKEND)
-    app.state.vectordb_client.connect()
+    await app.state.vectordb_client.connect()
 
 
 async def shutdown_span():
     await app.state.postgres_engine.dispose()
-    app.state.vectordb_client.disconnect()
+    await app.state.vectordb_client.disconnect()
 
 #app.router.lifespan.on_startup.append(startup_span)
 #app.router.lifespan.on_shutdown.append(shutdown_span)

@@ -3,7 +3,8 @@ from pathlib import Path
 from logging.config import fileConfig
 from sqlalchemy import engine_from_config, pool
 
-# Add project root directory to python path
+# Add project root and src directory to python path
+sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[5]))
 
 from models.db_schemes.minirag.schemes.minirag_base import SQLAlchemyBase

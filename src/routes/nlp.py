@@ -6,6 +6,7 @@ from models.ProjectModel import ProjectModel
 from controllers.NLPController import NLPController
 from models.enums.ResponseEnum import ResponseSignal
 from models.ChunkModel import ChunkModel
+from tqdm.auto import tqdm
 import logging
 
 logger = logging.getLogger('uvicorn.error')
@@ -44,6 +45,22 @@ async def index_project(request: Request, project_id: int, push_request: PushReq
         inserted_items_count = 0
         idx = 0
 
+        collection_name = nlp_controller.create_collection_name(project_id=project_id)
+
+        _= await request.app.state.vectordb_client.create_collection(
+            collection_name=collection_name,
+            embedding_size=request.app.state.embedding_client.embedding_size,
+            do_reset=push_request.do_reset
+        )
+
+        # setup batching
+        total_chunks = await chunk_model.get_total_chunks_count(
+            project_id=str(project.project_uuid)
+        )
+
+        # progress bar
+        pbar = tqdm(total=total_chunks, desc="Vector Indexing", position=0)
+
         while has_record:
             page_chunks = await chunk_model.get_project_chunks(
                 project_id=str(project.project_uuid),
@@ -57,13 +74,12 @@ async def index_project(request: Request, project_id: int, push_request: PushReq
                 has_record = False
                 break
 
-            chunk_ids = list(range(idx, idx + len(page_chunks)))
+            chunk_ids = [chunk.chunk_id for chunk in page_chunks]
             idx += len(page_chunks)
 
-            index_result = nlp_controller.index_info_vector_db(
+            index_result = await nlp_controller.index_info_vector_db(
                 project=project,
                 chunks=page_chunks,
-                do_reset=push_request.do_reset,
                 chunk_ids=chunk_ids
             )
 
@@ -81,8 +97,10 @@ async def index_project(request: Request, project_id: int, push_request: PushReq
                     }   
                 )
             
+            pbar.update(len(page_chunks))
             inserted_items_count += len(page_chunks)
-            
+        pbar.close()
+        
         return JSONResponse(
             status_code=status.HTTP_200_OK,
             content={
@@ -113,7 +131,7 @@ async def get_project_index_info(request: Request, project_id: int):
             template_parser=request.app.state.template_parser
         )
         
-        collection_info = nlp_controller.get_vector_db_collection_info(
+        collection_info = await nlp_controller.get_vector_db_collection_info(
             project=project
         )
 
@@ -147,7 +165,7 @@ async def search_project_index(request: Request, project_id: int, search_request
             template_parser=request.app.state.template_parser
         )
         
-        results = nlp_controller.search_vector_db_collection(
+        results = await nlp_controller.search_vector_db_collection(
             project=project,
             text=search_request.text,
             limit=search_request.limit
@@ -188,7 +206,7 @@ async def answer_rag(request: Request, project_id: int, search_request: SearchRe
             template_parser=request.app.state.template_parser
         )     
 
-        rag_result = nlp_controller.answer_rag_question(
+        rag_result = await nlp_controller.answer_rag_question(
             project=project,
             text=search_request.text,
             limit=search_request.limit
