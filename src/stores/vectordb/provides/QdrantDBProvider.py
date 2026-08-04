@@ -9,10 +9,12 @@ import uuid
 
 class QdrantDB(VectorDBInterface):
 
-    def __init__(self, db_path: str, distance_method: str) -> None:
+    async def __init__(self, db_client: str, distance_method: Optional[str] = None, default_vector_size: int = 786, index_threshold: int=100) -> None:
         self.client = None
-        self.db_path = db_path
+        self.db_client = db_client
         self.distance_method = distance_method
+        self.default_vector_size = default_vector_size
+        self.index_threshold = index_threshold
         self.last_error = None
 
         if self.distance_method == DistanceMethodEnums.COSINE.value:
@@ -21,26 +23,26 @@ class QdrantDB(VectorDBInterface):
         elif self.distance_method == DistanceMethodEnums.DOT.value:
             self.distance_method = models.Distance.DOT
 
-        self.logger = logging.getLogger(__name__)    
+        self.logger = logging.getLogger("uvicorn")    
 
-    def connect(self):
-        self.client = QdrantClient(path=self.db_path)
+    async def connect(self):
+        self.client = QdrantClient(path=self.db_client)
 
-    def disconnect(self):
+    async def disconnect(self):
         self.client = None
 
-    def is_collection_existed(self, collection_name: str) -> bool:
+    async def is_collection_existed(self, collection_name: str) -> bool:
         return self.client.collection_exists(collection_name=collection_name)    
 
-    def list_all_collections(self) -> List:    
+    async def list_all_collections(self) -> List:    
         return self.client.get_collection()
 
-    def get_collection_info(self, collection_name: str) -> Optional[Any]:
+    async def get_collection_info(self, collection_name: str) -> Optional[Any]:
         if not self.is_collection_existed(collection_name=collection_name):
             return None
         return self.client.get_collection(collection_name=collection_name)
 
-    def get_collection_vector_size(self, collection_name: str) -> Optional[int]:
+    async def get_collection_vector_size(self, collection_name: str) -> Optional[int]:
         if not self.is_collection_existed(collection_name=collection_name):
             return None
 
@@ -52,13 +54,16 @@ class QdrantDB(VectorDBInterface):
 
         return None
 
-    def delete_collection(self, collection_name: str):
+    async def delete_collection(self, collection_name: str):
         if self.is_collection_existed(collection_name=collection_name):
+            self.logger.info(f"Deleting collection {collection_name}")
             return self.client.delete_collection(collection_name=collection_name)
 
-    def create_collection(self, collection_name: str, 
+    async def create_collection(self, collection_name: str, 
                           embedding_size: int,
                           do_reset: bool = False):
+        self.logger.info(f"Creating collection {collection_name}")
+
         if do_reset:
             _ = self.delete_collection(collection_name=collection_name)
 
@@ -74,7 +79,7 @@ class QdrantDB(VectorDBInterface):
         
         return False
 
-    def insert_one(self, collection_name: str, text: str, vector: float,
+    async def insert_one(self, collection_name: str, text: str, vector: float,
                    metadata: Optional[Dict] = None,
                    record_id: str = None):
         self.last_error = None
@@ -107,7 +112,7 @@ class QdrantDB(VectorDBInterface):
         
         return True
 
-    def insert_many(self, collection_name: str, texts: List[str],
+    async def insert_many(self, collection_name: str, texts: List[str],
                     vectors: List[float], metadatas: Optional[List[Dict]] = None,
                     record_ids: Optional[List[str]] = None, batch_size: int = 50):
         self.last_error = None
@@ -148,7 +153,7 @@ class QdrantDB(VectorDBInterface):
 
         return True  
 
-    def search_by_vector(self, collection_name: str, vector: list, limit: int):
+    async def search_by_vector(self, collection_name: str, vector: list, limit: int):
         self.last_error = None
 
         try:

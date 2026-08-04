@@ -4,6 +4,11 @@ from models import ProcessingEnum
 from dataclasses import dataclass
 import os
 
+try:
+    from langchain_text_splitters import RecursiveCharacterTextSplitter
+except ImportError:
+    from langchain.text_splitter import RecursiveCharacterTextSplitter
+
 
 @dataclass
 class DocumentChunk:
@@ -20,14 +25,9 @@ class ProcessController(BaseController):
     def get_file_extension(self, file_id: str):
         return os.path.splitext(file_id)[-1]
 
-    def get_file_loader(self,file_id: str):
-        
+    def get_file_loader(self, file_id: str):
         file_ext = self.get_file_extension(file_id).lower()
         file_path = os.path.join(self.project_path, file_id)
-
-        print(f"=======> Looking for file ID: '{file_id}'")
-        print(f"=======> At full path: '{file_path}'")
-        print(f"=======> Does it exist? {os.path.exists(file_path)}")
 
         if not os.path.exists(file_path):
             return None
@@ -40,7 +40,6 @@ class ProcessController(BaseController):
             raise ValueError(f"Unsupported file type: {file_ext}")    
 
     def get_file_content(self, file_id: str):
-
         loader = self.get_file_loader(file_id=file_id)
         if loader:
             loader_type, file_path = loader
@@ -84,11 +83,19 @@ class ProcessController(BaseController):
 
         return documents
 
-    def process_file_content(self, file_content: list, file_id: str, chunk_size: int = 100, 
-                        overlap_size: int = 20):
-        chunks = []
-        step = max(chunk_size - overlap_size, 1)
+    def process_file_content(self, file_content: list, file_id: str, chunk_size: int = 400, 
+                             overlap_size: int = 50):
+        if not file_content:
+            return []
 
+        text_splitter = RecursiveCharacterTextSplitter(
+            separators=["\n\n", "\n", "؟", ".", "!", " ", ""],
+            chunk_size=chunk_size,
+            chunk_overlap=overlap_size,
+            length_function=len,
+        )
+
+        chunks = []
         for record in file_content:
             text = record.page_content or ""
             metadata = record.metadata or {}
@@ -96,19 +103,14 @@ class ProcessController(BaseController):
             if not text.strip():
                 continue
 
-            for start in range(0, len(text), step):
-                chunk_text = text[start:start + chunk_size]
-                if not chunk_text:
-                    continue
-
-                chunks.append(
-                    DocumentChunk(
-                        page_content=chunk_text,
-                        metadata=metadata
+            split_texts = text_splitter.split_text(text)
+            for split_text in split_texts:
+                if split_text.strip():
+                    chunks.append(
+                        DocumentChunk(
+                            page_content=split_text.strip(),
+                            metadata=metadata
+                        )
                     )
-                )
-
-                if start + chunk_size >= len(text):
-                    break
 
         return chunks

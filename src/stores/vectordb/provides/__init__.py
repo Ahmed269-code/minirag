@@ -1,1 +1,2 @@
-from stores.vectordb.provides.QdrantDBProvider import QdrantDB
+from .QdrantDBProvider import QdrantDB
+from .PGVectorProvider import PGVectorProvider

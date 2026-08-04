@@ -1,7 +1,7 @@
 # app settings management
 from pydantic_settings import BaseSettings
 from pathlib import Path
-from typing import List
+from typing import List, Literal  
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -48,9 +48,11 @@ class Settings(BaseSettings):
     GEMINI_EMBEDDING_MODEL_ID: str = None
 
     # --- VectorDB Settings ---
-    VECTOR_DB_BACKEND: str = None
+    VECTOR_DB_BACKEND: Literal["QDRANT", "PGVECTOR"] = "PGVECTOR"
     VECTOR_DB_PATH: str = None
     VECTOR_DB_DISTANCE_METHOD: str = None
+    VECTOR_DB_PGVEC_INDEX_THRESHOLD: int = 100
+
 
     # --- Template Config ---
     PRIMARY_LANG: str = "en"
